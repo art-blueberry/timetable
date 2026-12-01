@@ -960,5 +960,65 @@
   });
 })();
 </script>
+
+<script>
+(function() {
+  document.addEventListener('DOMContentLoaded', function() {
+    var body = document.body;
+
+    // --- CSS: запрет выделения (десктоп + мобильные WebKit/Chrome) ---
+    body.style.userSelect = 'none';
+    body.style.webkitUserSelect = 'none';
+    body.style.msUserSelect = 'none';
+    body.style.MozUserSelect = 'none';
+
+    // Убирает всплывающее меню «Копировать/Выбрать всё» на iOS Safari
+    body.style.webkitTouchCallout = 'none';
+
+    // Применяем ко всем текстовым элементам расписания
+    var textEls = document.querySelectorAll(
+      '.lesson-name, .lesson-time, .lesson-room, .day-title, ' +
+      '.date-badge, .header h1, .header p, .lesson-timer'
+    );
+    for (var i = 0; i < textEls.length; i++) {
+      textEls[i].style.userSelect = 'none';
+      textEls[i].style.webkitUserSelect = 'none';
+      textEls[i].style.webkitTouchCallout = 'none';
+    }
+
+    // --- События ---
+    // Правая кнопка / долгое нажатие
+    document.addEventListener('contextmenu', function(e) { e.preventDefault(); });
+
+    // Долгое нажатие на мобильных (touch)
+    var pressTimer;
+    document.addEventListener('touchstart', function(e) {
+      pressTimer = setTimeout(function() {
+        e.preventDefault();
+      }, 500);
+    }, { passive: false });
+    document.addEventListener('touchend', function() { clearTimeout(pressTimer); });
+    document.addEventListener('touchmove', function() { clearTimeout(pressTimer); });
+
+    // Клавиатурные сочетания (работает, если подключена внешняя клавиатура)
+    document.addEventListener('keydown', function(e) {
+      if (e.ctrlKey || e.metaKey) {
+        if (e.key === 'c' || e.key === 'x' || e.key === 'u' || e.key === 'i' || e.key === 's') {
+          e.preventDefault();
+        }
+      }
+      if (e.key === 'F12' || e.keyCode === 123) e.preventDefault();
+    });
+
+    // События копирования/вырезания
+    document.addEventListener('copy', function(e) { e.preventDefault(); });
+    document.addEventListener('cut', function(e) { e.preventDefault(); });
+
+    // Перетаскивание текста
+    document.addEventListener('dragstart', function(e) { e.preventDefault(); });
+  });
+})();
+</script>
+
 </body>
 </html>
