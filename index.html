@@ -316,6 +316,56 @@
             transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
         }
 
+        /* --- ЖЁЛТЫЙ ВКЛАДЫШ ПЕРЕМЕНЫ --- */
+        .break-item {
+            display: none; /* Скрыто по умолчанию */
+            align-items: center;
+            justify-content: center;
+            margin: 6px 0;
+            padding: 12px 8px;
+            background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%);
+            border: 1px solid #fcd34d;
+            border-radius: 12px;
+            box-shadow: 0 2px 8px rgba(245, 158, 11, 0.15);
+            color: #92400e;
+            font-size: 12px;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+            gap: 8px;
+            min-height: 52px;
+        }
+
+        /* Показываем, когда идёт перемена */
+        .break-item.break-active {
+            display: flex;
+            background: linear-gradient(135deg, #fde68a 0%, #fbbf24 100%);
+            border-color: #f59e0b;
+            box-shadow: 0 4px 14px rgba(245, 158, 11, 0.4);
+            animation: pulse-yellow 2s infinite;
+        }
+
+        @keyframes pulse-yellow {
+            0% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.5); }
+            70% { box-shadow: 0 0 0 8px rgba(245, 158, 11, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
+        }
+
+        .break-item .break-label {
+            font-weight: 800;
+        }
+
+        .break-item .break-time {
+            font-size: 11px;
+            font-weight: 600;
+            color: #b45309;
+            background: rgba(255, 255, 255, 0.6);
+            padding: 2px 8px;
+            border-radius: 20px;
+            letter-spacing: 0.2px;
+            text-transform: none;
+        }
+
         @media (max-width: 480px) {
             .scroll-wrapper { padding: 20px 12px; }
             .header { margin-bottom: 24px; }
@@ -336,6 +386,8 @@
             .lesson-time { font-size: 12px; margin-top: 3px; }
             .lesson-room { font-size: 13px; padding: 4px 8px; border-radius: 6px; }
             .lesson-timer { font-size: 11px; padding: 2px 6px; white-space: normal; }
+            .break-item { font-size: 13px; padding: 14px 8px; min-height: 58px; }
+            .break-item .break-time { font-size: 12px; }
         }
     </style>
 </head>
@@ -803,6 +855,11 @@
                 };
             }
 
+            function timeToMinutes(timeStr) {
+                var p = parseTime(timeStr);
+                return p.hours * 60 + p.minutes;
+            }
+
             function getDateWithTime(hours, minutes) {
                 var d = new Date();
                 d.setHours(hours, minutes, 0, 0);
@@ -817,6 +874,43 @@
                 return h + ' ч ' + (m > 0 ? m + ' мин' : '');
             }
 
+            // Вставляем жёлтые вкладыши-перемены между уроками (только между!)
+            function insertBreaks() {
+                var lists = document.querySelectorAll('.lesson-list');
+                lists.forEach(function(list) {
+                    // Удаляем старые перемены (на случай повторного вызова)
+                    list.querySelectorAll('.break-item').forEach(function(el) { el.remove(); });
+
+                    var lessons = Array.from(list.querySelectorAll('.lesson'));
+                    if (lessons.length < 2) return;
+
+                    for (var i = 0; i < lessons.length - 1; i++) {
+                        var current = lessons[i];
+                        var next = lessons[i + 1];
+
+                        var endStr = current.dataset.end;
+                        var startStr = next.dataset.start;
+                        if (!endStr || !startStr) continue;
+
+                        var endM = timeToMinutes(endStr);
+                        var startM = timeToMinutes(startStr);
+                        var diff = startM - endM;
+                        if (diff <= 0) continue;
+
+                        var breakEl = document.createElement('div');
+                        breakEl.className = 'break-item';
+                        breakEl.dataset.start = endStr;
+                        breakEl.dataset.end = startStr;
+                        breakEl.innerHTML =
+                            '<span class="break-label">Перемена</span>' +
+                            '<span class="break-time">' + endStr + ' – ' + startStr + ' · ' + diff + ' мин</span>';
+
+                        // Вставляем после текущего урока
+                        current.parentNode.insertBefore(breakEl, next);
+                    }
+                });
+            }
+
             function updateActiveLesson() {
                 var now = new Date();
                 var currentDay = now.getDay();
@@ -828,16 +922,20 @@
                     var oldTimer = lesson.querySelector('.lesson-timer');
                     if (oldTimer) oldTimer.remove();
                 });
+                // Скрываем все перемены
+                document.querySelectorAll('.break-item').forEach(function(b) {
+                    b.classList.remove('break-active');
+                });
 
                 var todayCard = document.querySelector('.day-card[data-day="' + currentDay + '"]');
                 if (!todayCard) return;
 
                 var lessons = Array.from(todayCard.querySelectorAll('.lesson'));
-                if (!lessons.length) return;
+                var breaks = Array.from(todayCard.querySelectorAll('.break-item'));
 
                 var activeLessonIndex = -1;
 
-                // 1. Ищем текущий активный урок
+                // 1. Активный урок
                 for (var i = 0; i < lessons.length; i++) {
                     var lesson = lessons[i];
                     var startStr = lesson.dataset.start;
@@ -849,7 +947,6 @@
                     var startDate = getDateWithTime(startParts.hours, startParts.minutes);
                     var endDate = getDateWithTime(endParts.hours, endParts.minutes);
 
-                    // Если сейчас идет урок
                     if (now >= startDate && now <= endDate) {
                         activeLessonIndex = i;
                         lesson.classList.add('active-lesson');
@@ -860,15 +957,44 @@
                         var timerEl = document.createElement('span');
                         timerEl.className = 'lesson-timer';
                         timerEl.textContent = '⏳ ' + formatRemaining(diffMinutes);
-                        
+
                         var infoWrapper = lesson.querySelector('.lesson-info');
                         if (infoWrapper) infoWrapper.appendChild(timerEl);
                         break;
                     }
                 }
 
-                // 2. Если активного урока нет (мы на перемене), ищем следующий урок
+                // 2. Активная перемена (если сейчас не урок)
                 if (activeLessonIndex === -1) {
+                    for (var b = 0; b < breaks.length; b++) {
+                        var br = breaks[b];
+                        var bStartStr = br.dataset.start;
+                        var bEndStr = br.dataset.end;
+                        if (!bStartStr || !bEndStr) continue;
+
+                        var bStartParts = parseTime(bStartStr);
+                        var bEndParts = parseTime(bEndStr);
+                        var bStartDate = getDateWithTime(bStartParts.hours, bStartParts.minutes);
+                        var bEndDate = getDateWithTime(bEndParts.hours, bEndParts.minutes);
+
+                        if (now >= bStartDate && now <= bEndDate) {
+                            // Показываем только эту перемену
+                            br.classList.add('break-active');
+
+                            // Подсвечиваем кабинет следующего урока
+                            var next = br.nextElementSibling;
+                            if (next && next.classList.contains('lesson')) {
+                                if (next.querySelector('.lesson-room')) {
+                                    next.classList.add('next-lesson-highlight');
+                                }
+                            }
+                            break;
+                        }
+                    }
+                }
+
+                // 3. Если ни урок, ни перемена — ищем ближайший следующий урок (утро/после школы)
+                if (activeLessonIndex === -1 && !todayCard.querySelector('.break-item.break-active')) {
                     for (var j = 0; j < lessons.length; j++) {
                         var nextLesson = lessons[j];
                         var nStartStr = nextLesson.dataset.start;
@@ -877,19 +1003,19 @@
                         var nStartParts = parseTime(nStartStr);
                         var nStartDate = getDateWithTime(nStartParts.hours, nStartParts.minutes);
 
-                        // Если урок еще не начался (время начала в будущем)
                         if (now < nStartDate) {
-                            // Проверяем, есть ли у него кабинет
                             if (nextLesson.querySelector('.lesson-room')) {
                                 nextLesson.classList.add('next-lesson-highlight');
                             }
-                            break; // Нашли ближайший следующий урок, дальше не идем
+                            break;
                         }
                     }
                 }
             }
 
             document.addEventListener('DOMContentLoaded', function() {
+                insertBreaks();
+
                 var now = new Date();
                 var today = now.getDay();
 
@@ -919,7 +1045,6 @@
                 }
 
                 updateActiveLesson();
-                // Обновляем каждую секунду для точного отображения таймера
                 setInterval(updateActiveLesson, 1000);
             });
         })();
@@ -927,36 +1052,24 @@
 <script>
 (function() {
   document.addEventListener('DOMContentLoaded', function() {
-    // Запрет выделения текста на всей странице
     document.body.style.userSelect = 'none';
     document.body.style.webkitUserSelect = 'none';
 
-    // Запрет контекстного меню (правая кнопка мыши)
-    document.addEventListener('contextmenu', function(e) {
-      e.preventDefault();
-    });
+    document.addEventListener('contextmenu', function(e) { e.preventDefault(); });
 
-    // Запрет клавиатурных сочетаний копирования/вырезания
     document.addEventListener('keydown', function(e) {
-      // Ctrl+C / Ctrl+X / Ctrl+U (исходный код) / Ctrl+Shift+I (инструменты)
       if (e.ctrlKey || e.metaKey) {
         if (e.key === 'c' || e.key === 'x' || e.key === 'u' || e.key === 'i' || e.key === 's') {
           e.preventDefault();
         }
       }
-      // F12
       if (e.key === 'F12' || e.keyCode === 123) {
         e.preventDefault();
       }
     });
 
-    // Запрет копирования через событие copy
-    document.addEventListener('copy', function(e) {
-      e.preventDefault();
-    });
-    document.addEventListener('cut', function(e) {
-      e.preventDefault();
-    });
+    document.addEventListener('copy', function(e) { e.preventDefault(); });
+    document.addEventListener('cut', function(e) { e.preventDefault(); });
   });
 })();
 </script>
@@ -966,19 +1079,15 @@
   document.addEventListener('DOMContentLoaded', function() {
     var body = document.body;
 
-    // --- CSS: запрет выделения (десктоп + мобильные WebKit/Chrome) ---
     body.style.userSelect = 'none';
     body.style.webkitUserSelect = 'none';
     body.style.msUserSelect = 'none';
     body.style.MozUserSelect = 'none';
-
-    // Убирает всплывающее меню «Копировать/Выбрать всё» на iOS Safari
     body.style.webkitTouchCallout = 'none';
 
-    // Применяем ко всем текстовым элементам расписания
     var textEls = document.querySelectorAll(
       '.lesson-name, .lesson-time, .lesson-room, .day-title, ' +
-      '.date-badge, .header h1, .header p, .lesson-timer'
+      '.date-badge, .header h1, .header p, .lesson-timer, .break-item'
     );
     for (var i = 0; i < textEls.length; i++) {
       textEls[i].style.userSelect = 'none';
@@ -986,21 +1095,15 @@
       textEls[i].style.webkitTouchCallout = 'none';
     }
 
-    // --- События ---
-    // Правая кнопка / долгое нажатие
     document.addEventListener('contextmenu', function(e) { e.preventDefault(); });
 
-    // Долгое нажатие на мобильных (touch)
     var pressTimer;
     document.addEventListener('touchstart', function(e) {
-      pressTimer = setTimeout(function() {
-        e.preventDefault();
-      }, 500);
+      pressTimer = setTimeout(function() { e.preventDefault(); }, 500);
     }, { passive: false });
     document.addEventListener('touchend', function() { clearTimeout(pressTimer); });
     document.addEventListener('touchmove', function() { clearTimeout(pressTimer); });
 
-    // Клавиатурные сочетания (работает, если подключена внешняя клавиатура)
     document.addEventListener('keydown', function(e) {
       if (e.ctrlKey || e.metaKey) {
         if (e.key === 'c' || e.key === 'x' || e.key === 'u' || e.key === 'i' || e.key === 's') {
@@ -1010,11 +1113,8 @@
       if (e.key === 'F12' || e.keyCode === 123) e.preventDefault();
     });
 
-    // События копирования/вырезания
     document.addEventListener('copy', function(e) { e.preventDefault(); });
     document.addEventListener('cut', function(e) { e.preventDefault(); });
-
-    // Перетаскивание текста
     document.addEventListener('dragstart', function(e) { e.preventDefault(); });
   });
 })();
